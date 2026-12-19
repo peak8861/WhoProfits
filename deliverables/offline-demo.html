@@ -1,0 +1,1718 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>钱路透镜 WhoProfits · 离线备用版</title>
+<!--
+  钱路透镜 WhoProfits · 离线备用版（单文件）
+  - 与完整服务版（whoprofits/，React + 同源服务端 + 模型）分开维护；
+  - 所有样式、脚本、示例数据都内联在本文件里，不引用任何外部资源；
+  - 不包含任何模型凭据，不发起任何网络请求，不读取 localStorage；
+  - 本地规则与 src/lib/subscription.ts 保持一致：整数分运算，缺价/冲突只说明原因。
+-->
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f6f8f7;
+  --surface: #ffffff;
+  --surface-muted: #eef3f0;
+  --ink: #172b24;
+  --ink-soft: #3d5148;
+  --muted: #5c6f66;
+  --line: #dbe6e0;
+  --line-strong: #c2d4cb;
+  --accent: #145a46;
+  --accent-dark: #0e3f31;
+  --accent-soft: #e3f2ea;
+  --danger: #b03a2e;
+  --danger-soft: #fcecea;
+  --confirmed: #0f7a55;
+  --signal: #9a6a12;
+  --unknown: #647169;
+  --emerald: #10b981;
+  --gold: #f5b942;
+  --blue: #4f8ef7;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(23, 43, 36, 0.04), 0 24px 48px -32px rgba(23, 43, 36, 0.32);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 10% -6%, rgba(16, 185, 129, 0.12), transparent 44%),
+    radial-gradient(circle at 96% 4%, rgba(79, 142, 247, 0.08), transparent 40%),
+    var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin-top: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid rgba(31, 92, 72, 0.5); outline-offset: 2px; border-radius: 6px; }
+.site-header {
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 252, 246, 0.9);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.header-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand__lens {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid var(--accent); position: relative; flex-shrink: 0;
+}
+.brand__lens::after {
+  content: ""; position: absolute; inset: 5px; border-radius: 50%;
+  border: 1px solid rgba(31, 92, 72, 0.45);
+}
+.brand__text { display: flex; align-items: baseline; gap: 8px; }
+.brand__text strong { font-size: 17px; letter-spacing: 0.04em; }
+.brand__text span { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em;
+}
+.badge--offline { background: var(--accent-soft); color: var(--accent-dark); border-color: #bcd6c8; }
+.badge--soft { background: #f7edd8; color: var(--signal); border-color: #e3cda2; }
+.badge--confirmed { background: var(--accent-soft); color: var(--confirmed); border-color: #bcd6c8; }
+.badge--signal { background: #f7edd8; color: var(--signal); border-color: #e3cda2; }
+.badge--unknown { background: #eceae4; color: var(--unknown); border-color: #d6d2c6; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 20px 56px; }
+.eyebrow {
+  margin: 0 0 8px; font-size: 12.5px; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--accent); font-weight: 600;
+}
+.hero { max-width: 820px; margin-bottom: 22px; }
+.hero h1 {
+  font-size: clamp(28px, 4.4vw, 40px); line-height: 1.22;
+  letter-spacing: -0.01em; margin-bottom: 12px;
+}
+.lead { font-size: 16.5px; color: var(--ink-soft); margin-bottom: 10px; max-width: 68ch; }
+.hint { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+.panel + .panel { margin-top: 16px; }
+.panel--muted { background: var(--surface-muted); box-shadow: none; }
+.panel__head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 6px;
+}
+.panel__title { font-size: 21px; line-height: 1.35; margin: 0 0 4px; letter-spacing: -0.01em; scroll-margin-top: 88px; }
+.panel__title:focus { outline: none; }
+.panel__title:focus-visible { outline: 3px solid rgba(31, 92, 72, 0.5); }
+.notice {
+  border: 1px solid #d9c9a6;
+  background: #fbf6e9;
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin: 0 0 22px;
+}
+.notice h2 { font-size: 15.5px; margin: 0 0 6px; }
+.notice ul { margin: 0; padding-left: 20px; color: var(--ink-soft); font-size: 14.5px; }
+.notice li + li { margin-top: 4px; }
+.notice strong { color: var(--ink); }
+.workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: 18px; align-items: start; }
+.column { min-width: 0; }
+.column > .panel:first-child { margin-top: 0; }
+.field { margin-top: 14px; }
+.field__label { display: block; font-weight: 600; font-size: 14.5px; margin-bottom: 6px; }
+.field__desc { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.field__meta {
+  display: flex; justify-content: space-between; gap: 8px;
+  color: var(--muted); font-size: 12.5px; margin-top: 6px;
+}
+.counter--over { color: var(--danger); font-weight: 600; }
+.textarea, .input {
+  width: 100%; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--line-strong); border-radius: 10px;
+  background: #fff; color: var(--ink); font: inherit; line-height: 1.6;
+}
+.textarea { resize: vertical; min-height: 96px; }
+.textarea:focus, .input:focus { border-color: var(--accent); }
+.samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.samples__label { color: var(--muted); font-size: 13px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 9px 15px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: #fff; color: var(--ink);
+  font: inherit; font-size: 14.5px; line-height: 1.2; cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.btn--small { min-height: 44px; padding: 7px 12px; font-size: 13.5px; }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn--primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+.btn--ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.btn--ghost:hover { background: var(--accent-soft); border-color: transparent; }
+.btn--block { width: 100%; margin-top: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.status { min-height: 1.4em; font-size: 13.5px; color: var(--muted); margin: 10px 0 0; }
+.status--error { color: var(--danger); font-weight: 600; }
+.status--ok { color: var(--accent); }
+.bullets { margin: 6px 0 0; padding-left: 20px; color: var(--ink-soft); font-size: 14px; }
+.bullets li + li { margin-top: 4px; }
+.empty h2 { font-size: 19px; margin-bottom: 6px; }
+.empty p { color: var(--ink-soft); margin-bottom: 0; }
+.meta-grid { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 10px 0 16px; }
+.meta-grid dt { color: var(--muted); font-size: 12.5px; margin: 0; }
+.meta-grid dd { margin: 0; font-size: 14.5px; }
+.material-block__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.material-block__head .panel__title { margin: 0; }
+.block-label { font-size: 13.5px; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+.material-text {
+  white-space: pre-wrap; word-break: break-word; font-family: inherit;
+  background: var(--surface-muted); border-radius: 10px;
+  padding: 12px 14px; margin: 0; font-size: 14.5px; line-height: 1.7;
+}
+.material-text--clamped { max-height: 9.5em; overflow: hidden; }
+.evidence-mark {
+  background: #fae7a6; color: inherit; padding: 1px 2px; border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(140, 92, 13, 0.3);
+}
+.price-grid { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 12px 0 14px; }
+.price-grid dt { color: var(--muted); font-size: 12.5px; margin: 0; }
+.price-grid dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cite {
+  min-height: 44px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: #fff;
+  color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.cite:hover { background: var(--accent-soft); border-color: var(--accent); }
+.month-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.month-option {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  min-height: 64px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line-strong); background: #fff; color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.month-option:hover { border-color: var(--accent); }
+.month-option.is-active { border-color: var(--accent); background: var(--accent-soft); }
+.month-option__label { font-size: 12.5px; color: var(--muted); }
+.month-option__amount { font-size: 16px; }
+.formula {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px;
+  background: var(--accent-soft); color: var(--accent-dark);
+  font-weight: 600; font-size: 15px; word-break: break-word;
+}
+.estimate-first { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
+.estimate-unavailable { margin: 12px 0 4px; font-size: 16px; font-weight: 600; color: var(--danger); }
+.estimate-missing { margin: 6px 0 0; padding-left: 20px; color: var(--ink-soft); font-size: 14px; }
+.estimate-missing li + li { margin-top: 4px; }
+.relation-block { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.relation-block__title { font-size: 15.5px; margin: 0 0 10px; }
+.relation-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.relation {
+  display: flex; gap: 10px; align-items: flex-start;
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  background: #fff;
+}
+.relation--unknown { background: #fbfaf6; }
+.relation__body { min-width: 0; }
+.relation__label { margin: 0; font-size: 12.5px; color: var(--muted); }
+.relation__value { margin: 2px 0 2px; font-weight: 600; word-break: break-word; }
+.relation__note { margin: 0; color: var(--muted); font-size: 13px; }
+.relation .cite { margin-top: 6px; }
+.estimate-questions { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.question-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.question { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.question__text { font-size: 14.5px; }
+.offline-note { margin-top: 14px; color: var(--muted); font-size: 12.5px; }
+.example-section { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 28px; }
+.section-head { max-width: 760px; margin-bottom: 16px; }
+.section-head h2 { font-size: clamp(22px, 3vw, 28px); margin-bottom: 8px; }
+.source-quote {
+  margin: 8px 0 0; padding: 12px 14px; border-left: 3px solid var(--accent);
+  background: var(--surface-muted); border-radius: 0 10px 10px 0;
+  font-size: 14.5px; line-height: 1.75; word-break: break-word;
+}
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); scroll-margin-top: 88px; }
+.card__title { font-size: 17px; margin: 0 0 4px; }
+.card__summary { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 10px; }
+.statement-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.statement { border-top: 1px dashed var(--line); padding-top: 10px; }
+.statement:first-child { border-top: none; padding-top: 0; }
+.statement__head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 0 4px; }
+.statement__claim { font-size: 14.5px; line-height: 1.5; }
+.statement__basis { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.statement__quote { margin: 0 0 4px; font-size: 13px; color: var(--ink-soft); }
+.statement__quote .cite { margin-top: 4px; }
+.statement__gap { margin: 0; font-size: 13px; color: var(--signal); background: #fdf6e8; border-radius: 8px; padding: 6px 8px; }
+.scope-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.scope-table th, .scope-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.scope-table th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.scope-table td:first-child { width: 42%; }
+.site-footer {
+  max-width: 1080px; margin: 0 auto; padding: 20px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 12.5px;
+}
+/* ---------- 核心费用图表（离线内联 SVG） ---------- */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.kpi-card {
+  display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); box-shadow: 0 1px 2px rgba(23, 43, 36, 0.03);
+}
+.kpi-card--total { background: linear-gradient(155deg, #145a46, #0f4a3a); border-color: #0f4a3a; color: #eafff5; }
+.kpi-card--total .kpi-card__label, .kpi-card--total .kpi-card__meta { color: rgba(234, 255, 245, 0.72); }
+.kpi-card__label { font-size: 12px; color: var(--muted); }
+.kpi-card__value { font-size: 21px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.kpi-card__value--muted { font-size: 15.5px; color: var(--muted); }
+.kpi-card__meta { font-size: 12px; color: var(--muted); }
+.chart-card {
+  margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line);
+  border-radius: 16px; background: var(--surface);
+}
+.chart-card__title { margin: 0 0 6px; font-size: 15.5px; }
+.chart-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.chart-table { margin-top: 8px; font-size: 12.5px; }
+.chart-table summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 4px 0; }
+.chart-table table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.chart-table th, .chart-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.chart-table caption { text-align: left; color: var(--muted); padding-bottom: 4px; }
+.cost-visual { display: grid; gap: 12px; margin-top: 6px; }
+@media (min-width: 760px) { .cost-visual { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); } }
+.donut { display: flex; flex-direction: column; gap: 8px; }
+.donut__figure { position: relative; width: min(260px, 100%); margin: 0 auto; }
+.donut__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.donut__track { stroke: #e8f1ec; }
+.donut__segment {
+  cursor: pointer; transform-origin: 120px 120px;
+  transition: stroke-dasharray 900ms cubic-bezier(0.22, 0.61, 0.36, 1), transform 200ms ease;
+}
+.donut__segment:hover { transform: scale(1.045); }
+.donut__center {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 0 26px; text-align: center;
+  pointer-events: none;
+}
+.donut__center-label { font-size: 12px; color: var(--muted); }
+.donut__center-value { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.donut__center-meta { font-size: 11.5px; color: var(--muted); }
+.donut__legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.donut__legend li { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; border-radius: 8px; background: var(--surface-muted); }
+.donut__swatch { width: 10px; height: 10px; border-radius: 3px; }
+.donut__legend-value { font-variant-numeric: tabular-nums; }
+.donut__legend-percent { color: var(--muted); font-variant-numeric: tabular-nums; }
+.trend svg { display: block; width: 100%; height: auto; }
+.trend__grid { stroke: #e6efe9; stroke-width: 1; }
+.trend__axis { fill: var(--muted); font-size: 11px; }
+.trend__line { fill: none; stroke: var(--emerald); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.trend__area { fill: rgba(16, 185, 129, 0.16); }
+.trend__selected { stroke: rgba(20, 90, 70, 0.4); stroke-dasharray: 4 4; }
+.trend__dot { fill: var(--emerald); }
+.trend__slider { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.trend__slider input { flex: 1 1 180px; min-width: 120px; accent-color: var(--accent); }
+.trend__summary { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .donut__legend li { grid-template-columns: 10px 1fr auto; }
+  .donut__legend-percent { display: none; }
+}
+@media (max-width: 900px) {
+  .workbench { grid-template-columns: minmax(0, 1fr); }
+  .column--result { order: 2; }
+}
+
+@media (max-width: 520px) {
+  .page { padding: 20px 14px 44px; }
+  .panel { padding: 16px; }
+  .month-option { padding: 8px; }
+  .month-option__amount { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <div class="brand">
+      <span class="brand__lens" aria-hidden="true"></span>
+      <span class="brand__text"><strong>钱路透镜</strong><span>WhoProfits</span></span>
+    </div>
+    <span class="badge badge--offline" data-testid="offline-badge">离线备用版 · 单文件 · 无网络</span>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero" aria-labelledby="home-title">
+    <p class="eyebrow">钱路透镜 · 看清一笔宣传的费用</p>
+    <h1 id="home-title">首月 9.90 元，一年要付多少？</h1>
+    <p class="lead">粘贴一段宣传文字，按条款算清首月与续费，把没写明的价格标成算不出，把推广线索和未知项分开列。</p>
+    <p class="hint">“首月 9.90 元”只是页面示意，不会套用到你的材料；所有金额都只来自你核对过的文字。</p>
+  </section>
+
+  <section class="notice" aria-labelledby="notice-title">
+    <h2 id="notice-title">这是离线备用版，不是完整服务版</h2>
+    <ul>
+      <li><strong>可用：</strong>粘贴文字、补充续费条款、切换 1 / 3 / 12 个月试算、缺价与价格冲突说明、关系与未知项、人工示例引用回查。</li>
+      <li><strong>不可用：</strong>截图上传与中文 OCR；四类结论（参与者 / 商业模式 / 收入来源 / 消费者成本）与证据等级需要完整服务版与服务端模型凭据。</li>
+      <li>本页是一个 HTML 文件：不发起任何网络请求，不读取本地存储，不包含任何密钥；刷新即清空。</li>
+    </ul>
+  </section>
+
+  <div class="workbench">
+    <div class="column">
+      <section class="panel" aria-labelledby="input-title">
+        <p class="eyebrow">第一步</p>
+        <h2 id="input-title" class="panel__title">粘贴材料</h2>
+        <p class="hint">一段宣传文字即可；材料只保存在当前页面内存里。</p>
+        <div class="field">
+          <label class="field__label" for="material">材料原文</label>
+          <textarea id="material" class="textarea" data-testid="material-input" rows="6"
+            placeholder="例如：柔光阅读器，首月 9.90 元，次月起每月 19.90 元，自动续费。通过阿澈专属链接下单。"></textarea>
+          <div class="field__meta">
+            <span id="counter" data-testid="counter">0 / 4,000 字符</span>
+            <span>只存于本页，刷新即清空</span>
+          </div>
+        </div>
+        <div class="samples" role="group" aria-label="填入虚构示例">
+          <span class="samples__label">虚构示例</span>
+          <button type="button" class="btn btn--small" data-sample="ready">首月 + 续费</button>
+          <button type="button" class="btn btn--small" data-sample="missing">缺续费价</button>
+          <button type="button" class="btn btn--small" data-sample="conflict">两处价格冲突</button>
+          <button type="button" class="btn btn--small" data-sample="clear">清空</button>
+        </div>
+        <button type="button" class="btn btn--primary btn--block" id="confirm" data-testid="confirm">核对材料</button>
+        <p class="status" id="status" data-testid="status" role="status" aria-live="polite">还没有核对材料。所有计算都在本页完成，不会发送任何内容。</p>
+      </section>
+
+      <section class="panel" aria-labelledby="supplement-title">
+        <p class="eyebrow">第二步（可选）</p>
+        <h2 id="supplement-title" class="panel__title">补充续费条款</h2>
+        <p class="hint">把续费页、扣款页或聊天里看到的续费价粘进来。核对后会形成新的确认稿：原始材料保留，补充内容单独标注来源。</p>
+        <div class="field">
+          <label class="field__label" for="supplement">补充条款文字</label>
+          <textarea id="supplement" class="textarea" data-testid="supplement-input" rows="3"
+            placeholder="例如：次月起每月 29.90 元，可随时关闭自动续费。"></textarea>
+        </div>
+        <div class="field">
+          <label class="field__label" for="assumption">试算假设价（元/月，可选）</label>
+          <input id="assumption" class="input" data-testid="assumption-input" inputmode="decimal" placeholder="例如 19.90" />
+          <p class="field__desc">只用于本页试算并标为「用户假设」，不会写进确认稿；材料里已有续费价时以条款为准。</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="apply-supplement" data-testid="apply-supplement">应用补充条款</button>
+          <button type="button" class="btn btn--ghost" id="remove-supplement" data-testid="remove-supplement" hidden>移除补充条款</button>
+        </div>
+        <p class="hint">补充后确认稿上限仍是 4,000 字符；修改原文或补充文字会让已核对的内容失效。</p>
+      </section>
+
+      <section class="panel panel--muted" aria-labelledby="limits-title">
+        <h2 id="limits-title" class="panel__title">离线版的边界</h2>
+        <ul class="bullets">
+          <li>截图 OCR 需要完整的浏览器资源与 Worker，单文件无法提供；本页没有上传入口。</li>
+          <li>四类结论需要服务端调用模型并逐条校验引用，离线版不生成，也不伪造结论。</li>
+          <li>本地试算只处理「首月 + 次月起按月」的单一订阅；年付、阶梯价、多套餐与价格冲突只说明原因。</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="column column--result" id="result" data-testid="result"></div>
+  </div>
+
+  <section class="example-section" id="example" aria-labelledby="example-title">
+    <div class="section-head">
+      <p class="eyebrow">人工示例</p>
+      <h2 id="example-title">星芽训练营的报名材料</h2>
+      <p class="lead">静态人工编写的虚构案例，用来演示三个证据等级和原文回查；它不读取、也不影响你上面的材料。</p>
+    </div>
+
+    <section class="panel" aria-labelledby="example-source-title">
+      <div class="material-block__head">
+        <h3 id="example-source-title" class="panel__title" tabindex="-1">示例原文</h3>
+        <button type="button" class="btn btn--small btn--ghost" id="example-back" data-testid="example-back" hidden>返回卡片</button>
+      </div>
+      <blockquote id="example-source" class="source-quote" data-testid="example-source"></blockquote>
+      <p class="hint" id="example-evidence" data-testid="example-evidence" role="status">四类卡片里的“原文”都来自这段材料，未做改写。点“在示例原文中回查”可以定位。</p>
+    </section>
+
+    <div class="card-grid" id="example-cards" data-testid="example-cards"></div>
+
+    <p class="hint">示例到此为止：内容为静态人工编写，不来自 OCR、模型或你的材料，也不包含任何根据你的材料生成的结论。</p>
+  </section>
+
+  <section class="example-section" id="scope" aria-labelledby="scope-title">
+    <div class="section-head">
+      <p class="eyebrow">版本差异</p>
+      <h2 id="scope-title">离线备用版能做什么</h2>
+    </div>
+    <section class="panel">
+      <table class="scope-table">
+        <thead>
+          <tr><th scope="col">能力</th><th scope="col">离线备用版（本文件）</th><th scope="col">完整服务版</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>粘贴文字、核对材料</td><td>可用，只在本页内存</td><td>可用</td></tr>
+          <tr><td>补充续费条款、切换月份、本地试算</td><td>可用，整数分运算</td><td>可用</td></tr>
+          <tr><td>缺续费价、价格冲突、年付等说明</td><td>可用，只说明原因不算数</td><td>可用</td></tr>
+          <tr><td>人工示例引用回查</td><td>可用，静态虚构示例</td><td>可用</td></tr>
+          <tr><td>截图上传与中文 OCR</td><td>不可用（缺少 OCR 资源与 Worker）</td><td>可用，截图在本机识别</td></tr>
+          <tr><td>四类结论与证据等级</td><td>不可用（不调用模型，不伪造结论）</td><td>可用，需配置模型凭据</td></tr>
+          <tr><td>引用校验、失败重试</td><td>不可用</td><td>可用，未通过整份拒绝</td></tr>
+        </tbody>
+      </table>
+      <p class="hint">完整服务版的安装、部署与验收记录见工程内 README 与 docs/部署说明.md；本文件与它分开维护，不替代完整版。</p>
+    </section>
+  </section>
+</main>
+
+<footer class="site-footer">
+  钱路透镜 WhoProfits · 离线备用版（单文件）· 本页不包含任何模型凭据，不发起网络请求，不写入本地存储。
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var TEXT_MIN = 1;
+  var TEXT_MAX = 4000;
+  var ESTIMATE_MONTHS = [1, 3, 12];
+  var RELATION_LABEL = { charge: '收费安排', promotion: '推广线索', unknown: '未知项' };
+  var LEVEL_LABEL = { confirmed: '已证实', signal: '有迹象', unknown: '未知' };
+
+  /* ---------- 本地规则：与 src/lib/subscription.ts 一致 ---------- */
+
+  var FIRST_RE = /首月|第一个月|第1个月/;
+  var MONTHLY_RE = /次月|续费|每月|按月|连续包月|自动续费/;
+  var FREE_FIRST_RE = /首月(?:免费|0\s*元|零元)/;
+  var AUTO_RENEW_RE = /自动续费|连续包月|自动扣款|按月自动/;
+  var YEAR_RE = /年付|年卡|包年|按年|每年|年度|一年期|年费/;
+  var OTHER_PERIOD_RE = /每季度|按季|季付|\/季|每季|每周|按周|周付|每两周|\/周|每半年|半年付|按半年|每\s*\d+\s*天|按天计费/;
+  var LADDER_RE = /阶梯|分段|前\s*\d+\s*个?月|第\s*(?:[三四五六七八九]|十[一二三四五六七八九]?|[3-9]|\d{2,})\s*个?月\s*(?:起|开始|之后|以后|后)|第\s*\d+\s*[-–—至]\s*\d+\s*个?月|满\s*\d+\s*减|第二件/;
+  var LOWEST_RE = /低至/;
+  var STARTING_RE = /(?:\d[\d,]*(?:\.\d+)?)\s*元\s*(?:\/\s*月)?\s*起(?:步)?|起价|起步价/;
+  var PROMO_CONTEXT_RE = /(?:赠送|赠品|赠|价值|面额|券额|券值|优惠券|代金券|立减|立省|减免|抵扣|原价|门市价|门店价|划线价|押金|定金|保证金|返现|红包|礼品|奖品)/;
+  var UNKNOWN_PRICE_RE = /(?:见|详见|查看|以)\s*[^。；，,\n]{0,8}(?:续费页|价目页|详情页|页面)[^。；，,\n]{0,4}(?:为准)?|价格详见|另行通知/;
+  var PACKAGE_RE = /套餐|基础版|升级版|标准版|高级版|尊享版|专业版/;
+  var COMMISSION_RE = /分佣|佣金|返佣|分成/;
+  var PAYEE_RE = /(?:收款方|收款主体|收款单位|收款账户)[^。；\n]{0,6}?[为是：:]\s*([\u4e00-\u9fa5A-Za-z0-9（）()·-]{2,30})/;
+  var PROMOTER_RE = /(?:通过|经由)\s*([\u4e00-\u9fa5A-Za-z0-9]{1,12}?)\s*(?:的)?专属(?:链接|邀请码|二维码)/;
+  var PROMOTER_FALLBACK_RE = /([\u4e00-\u9fa5]{1,6})专属(?:链接|邀请码|二维码)/;
+  var AMOUNT_SOURCE = /(?:[¥￥]\s*(\d[\d,]*(?:\.\d+)?))|(?:(\d[\d,]*(?:\.\d+)?)\s*元)/g;
+
+  function toCents(raw) {
+    var value = String(raw).trim();
+    if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) return null;
+    var parts = value.split('.');
+    var whole = parts[0];
+    var frac = parts.length > 1 ? parts[1] : '';
+    var cents = Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+
+  function formatCents(cents) {
+    var abs = Math.abs(cents);
+    return (cents < 0 ? '-' : '') + Math.floor(abs / 100) + '.' + String(abs % 100).padStart(2, '0');
+  }
+
+  function scanSentences(text) {
+    var out = [];
+    var pattern = /[^。；;，,!?！？\n]+/g;
+    var match;
+    while ((match = pattern.exec(text))) {
+      if (match[0].trim().length === 0) continue;
+      out.push({ text: match[0], start: match.index });
+    }
+    return out;
+  }
+
+  function scanAmounts(sentence, offset) {
+    var out = [];
+    var pattern = new RegExp(AMOUNT_SOURCE.source, 'g');
+    var match;
+    while ((match = pattern.exec(sentence))) {
+      var raw = (match[1] !== undefined ? match[1] : match[2] || '').replace(/,/g, '');
+      var quote = match[0];
+      var start = offset + match.index;
+      out.push({ cents: toCents(raw), span: { start: start, end: start + quote.length, quote: quote } });
+    }
+    return out;
+  }
+
+  function spanOf(sentence, start, end) {
+    return { start: sentence.start + start, end: sentence.start + end, quote: sentence.text.slice(start, end) };
+  }
+
+  function dedupeByStart(tokens) {
+    var seen = [];
+    return tokens.filter(function (token) {
+      if (seen.indexOf(token.span.start) >= 0) return false;
+      seen.push(token.span.start);
+      return true;
+    });
+  }
+
+  function isPromotionAmount(sentenceText, relativeStart) {
+    var window = sentenceText.slice(Math.max(0, relativeStart - 12), relativeStart);
+    return PROMO_CONTEXT_RE.test(window);
+  }
+
+  function collectPrices(text) {
+    var firsts = [];
+    var monthlies = [];
+
+    scanSentences(text).forEach(function (sentence) {
+      var firstIndex = sentence.text.search(FIRST_RE);
+      var monthlyIndex = sentence.text.search(MONTHLY_RE);
+      if (firstIndex < 0 && monthlyIndex < 0) return;
+
+      function offsetOf(item) { return item.span.start - sentence.start; }
+
+      var amounts = scanAmounts(sentence.text, sentence.start).filter(function (item) {
+        return item.cents !== null && !isPromotionAmount(sentence.text, offsetOf(item));
+      });
+
+      if (firstIndex >= 0) {
+        var free = FREE_FIRST_RE.exec(sentence.text);
+        if (free) {
+          firsts.push({ cents: 0, span: spanOf(sentence, free.index, free.index + free[0].length) });
+        } else {
+          var firstEnd = monthlyIndex > firstIndex ? monthlyIndex : sentence.text.length;
+          amounts.forEach(function (item) {
+            var offset = offsetOf(item);
+            if (offset >= firstIndex && offset < firstEnd) firsts.push(item);
+          });
+        }
+      }
+
+      if (monthlyIndex >= 0) {
+        var monthlyEnd = firstIndex > monthlyIndex ? firstIndex : sentence.text.length;
+        amounts.forEach(function (item) {
+          var offset = offsetOf(item);
+          if (offset >= monthlyIndex && offset < monthlyEnd) monthlies.push(item);
+        });
+      }
+    });
+
+    return { firsts: dedupeByStart(firsts), monthlies: dedupeByStart(monthlies) };
+  }
+
+  function uniqueCents(list) {
+    return list.map(function (item) { return item.cents; }).filter(function (cents, index, all) {
+      return all.indexOf(cents) === index;
+    });
+  }
+
+  function detectUnsupported(text, amountUnreadable) {
+    var reasons = [];
+    if (LOWEST_RE.test(text)) reasons.push('「低至」只是最低价提示，不能当作固定续费价。');
+    var starting = STARTING_RE.exec(text);
+    if (starting) {
+      var amount = /(\d[\d,]*(?:\.\d+)?)\s*元/.exec(starting[0]);
+      var cents = amount ? toCents(amount[1].replace(/,/g, '')) : null;
+      reasons.push(cents !== null
+        ? '续费价写成「' + formatCents(cents) + ' 元起」，「起」只表示起步价，不是固定金额。'
+        : '续费价出现「起价」写法，只表示起步价，不是固定金额。');
+    }
+    if (LADDER_RE.test(text)) reasons.push('阶梯或分段价格涉及多次调价，本地试算不做合并。');
+    if (YEAR_RE.test(text)) reasons.push('材料涉及年付或年卡；本地只按自然月相加，不把月费乘 12 硬拼成年费。');
+    if (OTHER_PERIOD_RE.test(text)) reasons.push('计费周期不是自然月（出现按周、按季、半年或按天），无法与月费直接相加。');
+    if (amountUnreadable) reasons.push('有金额无法辨认（小数位超过两位或写法不完整），不猜测具体数额。');
+    return reasons;
+  }
+
+  function notApplicable(text) {
+    return !FIRST_RE.test(text) && !MONTHLY_RE.test(text);
+  }
+
+  function analyzeSubscription(text, assumptionCents) {
+    if (notApplicable(text)) return { status: 'not-applicable' };
+
+    var unreadable = scanSentences(text).map(function (sentence) {
+      return scanAmounts(sentence.text, sentence.start);
+    }).reduce(function (all, list) { return all.concat(list); }, []).some(function (item) {
+      return item.cents === null;
+    });
+
+    var prices = collectPrices(text);
+    var reasons = detectUnsupported(text, unreadable);
+    var firstValues = uniqueCents(prices.firsts);
+    var monthlyValues = uniqueCents(prices.monthlies);
+
+    if (firstValues.length > 1) {
+      reasons.push('首月价格出现多个金额（' + firstValues.map(function (cents) { return formatCents(cents) + ' 元'; }).join('、') + '），本地不替你选择。');
+    }
+    if (monthlyValues.length > 1) {
+      reasons.push(PACKAGE_RE.test(text)
+        ? '材料同时出现多个套餐或多个续费价，无法确定按哪一个试算，本地不替你选择。'
+        : '续费价出现多个金额（' + monthlyValues.map(function (cents) { return formatCents(cents) + ' 元'; }).join('、') + '），可能是价格冲突，本地不做合并。');
+    }
+
+    if (reasons.length > 0) return { status: 'unsupported', reasons: reasons };
+
+    var firstMonth = prices.firsts[0] || null;
+    var monthly = null;
+    if (prices.monthlies[0]) {
+      monthly = { cents: prices.monthlies[0].cents, span: prices.monthlies[0].span, source: 'material' };
+    } else if (assumptionCents !== null && assumptionCents !== undefined) {
+      monthly = { cents: assumptionCents, span: null, source: 'assumption' };
+    }
+
+    if (!firstMonth || !monthly) {
+      var gaps = [];
+      if (!firstMonth) gaps.push('确认稿没有写首月多少钱。');
+      if (!monthly) {
+        gaps.push(UNKNOWN_PRICE_RE.test(text)
+          ? '确认稿只写「以续费页为准」，次月起的具体续费价未知，本地不猜。'
+          : '确认稿没有写次月起的续费价格。');
+      }
+      return { status: 'insufficient', firstMonth: firstMonth, reasons: gaps };
+    }
+
+    return { status: 'ready', firstMonth: firstMonth, monthly: monthly };
+  }
+
+  function computeTotalCents(analysis, months) {
+    var safeMonths = Math.max(1, Math.round(months));
+    var total = analysis.firstMonth.cents + analysis.monthly.cents * (safeMonths - 1);
+    var remaining = safeMonths > 1 ? analysis.monthly.cents * (safeMonths - 1) : 0;
+    return { total: total, remaining: remaining, remainingMonths: safeMonths - 1 };
+  }
+
+  function costAtMonth(analysis, month) {
+    if (month !== Math.floor(month) || month < 1) return 0;
+    return month === 1 ? analysis.firstMonth.cents : analysis.monthly.cents;
+  }
+
+  function buildCostSeries(analysis, maxMonths) {
+    var points = [];
+    var cumulative = 0;
+    for (var month = 1; month <= maxMonths; month += 1) {
+      var monthCents = costAtMonth(analysis, month);
+      cumulative += monthCents;
+      points.push({ month: month, monthCents: monthCents, cumulativeCents: cumulative });
+    }
+    return points;
+  }
+
+  function buildFormula(analysis, months) {
+    var total = computeTotalCents(analysis, months).total;
+    var first = formatCents(analysis.firstMonth.cents);
+    var monthly = formatCents(analysis.monthly.cents);
+    if (months <= 1) return first + ' 元（仅首月）';
+    return first + ' ＋ ' + monthly + ' × ' + (months - 1) + ' ＝ ' + formatCents(total) + ' 元';
+  }
+
+  function buildQuestions(analysis, text) {
+    var questions = [];
+    if (analysis.status === 'insufficient') {
+      if (!analysis.firstMonth) questions.push('首月多少钱？');
+      questions.push('次月起每月多少钱？');
+    }
+    if (AUTO_RENEW_RE.test(text)) questions.push('最晚什么时候关闭才能避免下次扣款？');
+    if (findPromoter(text)) questions.push('推广者是否从这笔费用中获得分成？');
+    return questions.filter(function (item, index, all) { return all.indexOf(item) === index; }).slice(0, 2);
+  }
+
+  function findNamed(text, pattern) {
+    var match = pattern.exec(text);
+    if (!match) return null;
+    return { value: match[1], span: { start: match.index, end: match.index + match[0].length, quote: match[0] } };
+  }
+
+  function findPayee(text) { return findNamed(text, PAYEE_RE); }
+
+  function findPromoter(text) {
+    var primary = findNamed(text, PROMOTER_RE);
+    if (primary) return primary;
+    return findNamed(text, PROMOTER_FALLBACK_RE);
+  }
+
+  function buildRelationRows(text, analysis) {
+    var rows = [];
+    var payee = findPayee(text);
+    var promoter = findPromoter(text);
+
+    if (payee) {
+      rows.push({
+        id: 'payee', kind: 'charge', label: '收款方',
+        value: payee.value + '（确认稿写明）',
+        note: '只表示确认稿写明了收款方，不代表已核实实际到账或分账。',
+        span: payee.span
+      });
+    }
+
+    if (analysis.status === 'ready') {
+      rows.push({
+        id: 'price', kind: 'charge', label: '收费安排',
+        value: '首月价 + 次月起按月续费（金额见上方试算）',
+        note: '按确认稿字面试算，可能还有未写明的优惠券、手续费或调价。'
+      });
+    } else if (analysis.status === 'insufficient' && analysis.firstMonth) {
+      rows.push({
+        id: 'price', kind: 'charge', label: '收费安排',
+        value: '仅首月标价，续费价未写明',
+        note: '只有首月标价，不能据此推算全年。'
+      });
+    }
+
+    if (promoter) {
+      rows.push({
+        id: 'promotion', kind: 'promotion', label: '推广线索',
+        value: promoter.value + ' 的专属链接',
+        note: '只说明开通入口带有推广标记，不能据此认定其收款或分佣。',
+        span: promoter.span
+      });
+    }
+
+    if (!payee) {
+      rows.push({
+        id: 'payee-unknown', kind: 'unknown', label: '收款方',
+        value: '未知（材料未写明）',
+        note: '材料没有说明谁收款；不会从品牌名、页面标题或推广者推断收款方。'
+      });
+    }
+
+    if (!COMMISSION_RE.test(text)) {
+      rows.push({
+        id: 'commission', kind: 'unknown', label: '分佣安排',
+        value: '未知（材料未写比例或结算方式）',
+        note: '专属链接本身不能证明存在分佣。'
+      });
+    }
+
+    rows.push({
+      id: 'settlement', kind: 'unknown', label: '实际到账与净利润',
+      value: '未知（材料没有结算或收入凭证）',
+      note: '页面标价不等于实际收款，也不等于任何一方利润。'
+    });
+
+    return rows;
+  }
+
+  /* ---------- 人工示例（静态虚构数据） ---------- */
+
+  var EXAMPLE_MATERIAL = '星芽训练营，报名页标价 299 元。通过阿禾专属链接报名。配套工具免费试用 7 天，后续费用以工具页面为准。';
+
+  var EXAMPLE_CARDS = [
+    {
+      id: 'actors', category: '参与者',
+      summary: '材料里出现两个主体：星芽训练营（报名收费方）与阿禾专属链接（来源标记）。',
+      statements: [
+        { id: 'actors-1', level: 'confirmed', claim: '星芽训练营是本次报名的收费主体。', basis: '价格由星芽训练营的报名页给出，报名动作与它直接相关。', quote: '星芽训练营，报名页标价 299 元。' },
+        { id: 'actors-2', level: 'signal', claim: '“阿禾专属链接”可能对应一位推广者或代理，而不是普通报名入口。', basis: '链接被人名冠名，通常用于区分来源；但材料没有说明阿禾的身份。', quote: '通过阿禾专属链接报名。' },
+        { id: 'actors-3', level: 'unknown', claim: '阿禾与星芽训练营的合作关系未知。', basis: '材料只出现“阿禾专属链接”，未说明阿禾是员工、代理、学员还是其他角色。', gap: '缺少：阿禾的身份说明、与训练营的合作形式或授权证据。' }
+      ]
+    },
+    {
+      id: 'model', category: '商业模式',
+      summary: '以付费报名作为入口，并用工具试用承接报名之后的关系。',
+      statements: [
+        { id: 'model-1', level: 'confirmed', claim: '用户通过付费报名参加训练营。', basis: '报名页直接标价 299 元，属于报名环节的明示收费。', quote: '报名页标价 299 元。' },
+        { id: 'model-2', level: 'confirmed', claim: '报名通过带有“阿禾”标记的专属链接完成。', basis: '材料原文写明通过阿禾专属链接报名，报名路径带有来源标记。', quote: '通过阿禾专属链接报名。' },
+        { id: 'model-3', level: 'unknown', claim: '报名之后是否存在二次销售或升级套餐，未知。', basis: '材料只提到配套工具试用，没有说明是否推销其他付费项目。', gap: '缺少：报名后的服务清单、是否存在升级或续费产品。' }
+      ]
+    },
+    {
+      id: 'revenue', category: '收入来源',
+      summary: '专属链接可能用于报名归因，是否分佣待核实',
+      statements: [
+        { id: 'revenue-1', level: 'signal', claim: '专属链接可能用于报名归因，是否分佣待核实。', basis: '带人名的专属链接常见用途是记录报名来源；材料没有出现分佣、返点或结算说明。', quote: '通过阿禾专属链接报名。' },
+        { id: 'revenue-2', level: 'confirmed', claim: '报名页的 299 元是可直接观察到的收费。', basis: '报名页明示标价，金额和收费环节都能从材料中读到。', quote: '报名页标价 299 元。' },
+        { id: 'revenue-3', level: 'unknown', claim: '工具试用结束后的费用归谁收取，未知。', basis: '材料只写“后续费用以工具页面为准”，没有说明工具的提供方与收款方。', gap: '缺少：工具服务条款、收费主体、结算页面。' }
+      ]
+    },
+    {
+      id: 'cost', category: '消费者成本',
+      summary: '材料标价 299 元，试用后费用及是否续费未知',
+      statements: [
+        { id: 'cost-1', level: 'confirmed', claim: '报名环节的明示支出为 299 元。', basis: '报名页标价可被直接核对，这是材料中唯一确定的金额。', quote: '报名页标价 299 元。' },
+        { id: 'cost-2', level: 'signal', claim: '免费试用 7 天结束后，可能出现新的工具费用。', basis: '材料用“后续费用以工具页面为准”提示了报名之外的潜在支出，但没有给出金额。', quote: '后续费用以工具页面为准。' },
+        { id: 'cost-3', level: 'unknown', claim: '试用结束后的费用金额、以及是否自动续费，未知。', basis: '材料没有工具定价页，也没有续费与退款条款。', gap: '缺少：工具定价、续费规则、取消与退款方式。' }
+      ]
+    }
+  ];
+
+  var SAMPLES = {
+    ready: '柔光阅读器，首月 9.90 元，次月起每月 19.90 元，自动续费。通过阿澈专属链接下单。',
+    missing: '柔光阅读器，首月 9.90 元，后续价格未写明。',
+    conflict: '青柚自习室，首月 9.90 元，次月起每月 19.90 元。另一处价格写次月起每月 29.90 元。'
+  };
+
+  /* ---------- 页面状态 ---------- */
+
+  var state = {
+    base: '',
+    supplement: '',
+    assumption: '',
+    confirmed: null,
+    months: 12,
+    evidence: null,
+    materialExpanded: false,
+    returnTarget: 'estimate-title'
+  };
+
+  var exampleEvidence = null;
+  var exampleReturnCard = null;
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function setStatus(message, tone) {
+    var status = document.getElementById('status');
+    status.textContent = message;
+    status.className = 'status' + (tone ? ' status--' + tone : '');
+  }
+
+  function updateCounter() {
+    var counter = document.getElementById('counter');
+    var length = state.base.length;
+    counter.textContent = length.toLocaleString('zh-CN') + ' / 4,000 字符';
+    counter.className = length > TEXT_MAX ? 'counter--over' : '';
+  }
+
+  function invalidateConfirmed() {
+    if (!state.confirmed) return;
+    state.confirmed = null;
+    state.evidence = null;
+    state.materialExpanded = false;
+    setStatus('材料已修改，已核对的内容已失效，请重新核对。', null);
+    render();
+  }
+
+  function applyBase(baseText) {
+    if (state.confirmed) {
+      state.confirmed = null;
+      state.evidence = null;
+      state.materialExpanded = false;
+    }
+    state.base = baseText;
+    document.getElementById('material').value = baseText;
+    updateCounter();
+    render();
+  }
+
+  /* ---------- 渲染：结果列 ---------- */
+
+  function render() {
+    var result = document.getElementById('result');
+    result.textContent = '';
+
+    if (!state.confirmed) {
+      var empty = el('section', 'panel empty');
+      empty.append(el('h2', 'panel__title', '还没有核对材料'));
+      empty.append(el('p', null, '在左边粘贴一段宣传文字（至少 1 个字符），点“核对材料”后，这里会显示：本地试算、关系与未知项、还需要问清的问题。'));
+      empty.append(el('p', 'hint', '不需要联网，也不会发送任何内容。'));
+      result.append(empty);
+      return;
+    }
+
+    var confirmed = state.confirmed;
+    var analysis = analyzeSubscription(confirmed.text, confirmed.assumptionCents);
+
+    result.append(materialCard(confirmed));
+    result.append(trialCard(analysis, confirmed));
+    result.append(relationsCard(confirmed.text, analysis));
+    var questions = buildQuestions(analysis, confirmed.text);
+    if (questions.length > 0) result.append(questionsCard(questions));
+    result.append(el('p', 'offline-note', '离线备用版只包含上述本地规则；四类结论（参与者 / 商业模式 / 收入来源 / 消费者成本）需要完整服务版与服务端模型凭据。'));
+  }
+
+  function metaItem(term, value) {
+    var wrap = el('div');
+    wrap.append(el('dt', null, term));
+    wrap.append(el('dd', null, value));
+    return wrap;
+  }
+
+  function highlightedPre(text, offset, evidence, testId) {
+    var pre = el('pre', 'material-text');
+    if (testId) pre.dataset.testid = testId;
+    if (!evidence) {
+      pre.textContent = text;
+      return pre;
+    }
+    var start = Math.max(0, evidence.start - offset);
+    var end = Math.min(text.length, evidence.end - offset);
+    if (end <= start) {
+      pre.textContent = text;
+      return pre;
+    }
+    pre.append(document.createTextNode(text.slice(0, start)));
+    pre.append(el('mark', 'evidence-mark', text.slice(start, end)));
+    pre.append(document.createTextNode(text.slice(end)));
+    return pre;
+  }
+
+  function materialCard(confirmed) {
+    var card = el('section', 'panel');
+    var head = el('div', 'material-block__head');
+    var title = el('h2', 'panel__title', '提交内容');
+    title.id = 'material-title';
+    title.tabIndex = -1;
+    head.append(title);
+
+    if (state.evidence) {
+      var back = el('button', 'btn btn--small btn--ghost', '返回结论');
+      back.type = 'button';
+      back.addEventListener('click', function () {
+        var target = document.getElementById(state.returnTarget);
+        if (!target) return;
+        target.scrollIntoView({ block: 'start' });
+        target.focus({ preventScroll: true });
+      });
+      head.append(back);
+    }
+    card.append(head);
+
+    var totalLength = confirmed.baseText.trim().length + (confirmed.supplementText ? confirmed.supplementText.trim().length : 0);
+    var meta = el('dl', 'meta-grid');
+    meta.append(metaItem('来源类型', '文字材料'));
+    meta.append(metaItem('提交文字', totalLength + ' 字符' + (confirmed.supplementText ? '（含补充条款）' : '')));
+    card.append(meta);
+
+    card.append(el('h3', 'block-label', '原文（原始材料）'));
+    var basePre = highlightedPre(confirmed.baseText, 0, state.evidence, 'confirmed-text');
+    if (totalLength > 500 && !state.materialExpanded) basePre.classList.add('material-text--clamped');
+    card.append(basePre);
+
+    if (confirmed.supplementText) {
+      card.append(el('h3', 'block-label', '补充条款（你在本页补充，未包含在原始材料中）'));
+      card.append(highlightedPre(confirmed.supplementText, confirmed.baseText.length + 1, state.evidence, 'supplement-text'));
+    }
+
+    if (totalLength > 500) {
+      var toggle = el('button', 'btn btn--small btn--ghost', state.materialExpanded ? '收起确认稿' : '展开完整确认稿（' + totalLength + ' 字符）');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', String(state.materialExpanded));
+      toggle.addEventListener('click', function () {
+        state.materialExpanded = !state.materialExpanded;
+        render();
+      });
+      card.append(toggle);
+    }
+
+    card.append(el('p', 'hint', '点结论或试算里的“定位原文”，可在这里高亮对应文字；材料只存在于当前页面。'));
+    return card;
+  }
+
+  function citeButton(span, targetId) {
+    var button = el('button', 'cite', '定位原文');
+    button.type = 'button';
+    button.addEventListener('click', function () {
+      state.evidence = { start: span.start, end: span.end };
+      state.returnTarget = targetId || 'estimate-title';
+      state.materialExpanded = true;
+      render();
+      var heading = document.getElementById('material-title');
+      if (heading) {
+        heading.scrollIntoView({ block: 'start' });
+        heading.focus({ preventScroll: true });
+      }
+    });
+    return button;
+  }
+
+  function chartPercent(cents, total) {
+    if (total <= 0) return 0;
+    return (cents / total) * 100;
+  }
+
+  function chartPercentText(percent) {
+    if (percent > 0 && percent < 0.1) return '<0.1%';
+    return percent.toFixed(1) + '%';
+  }
+
+  function buildBreakdown(analysis) {
+    if (analysis.status !== 'ready') return null;
+    var totals = computeTotalCents(analysis, state.months);
+    var segments = [];
+    if (totals.remainingMonths === 0 || totals.remaining === 0) {
+      segments.push({
+        id: 'first',
+        label: totals.remainingMonths === 0 ? '首月费用' : '首月费用（后续每月 0 元）',
+        cents: analysis.firstMonth.cents,
+        months: 1,
+        color: '#145a46'
+      });
+    } else if (analysis.firstMonth.cents === 0) {
+      segments.push({
+        id: 'rest',
+        label: '后续 ' + totals.remainingMonths + ' 个月',
+        cents: totals.remaining,
+        months: totals.remainingMonths,
+        color: '#145a46'
+      });
+    } else {
+      segments.push({ id: 'first', label: '首月费用', cents: analysis.firstMonth.cents, months: 1, color: '#10b981' });
+      segments.push({ id: 'rest', label: '后续 ' + totals.remainingMonths + ' 个月', cents: totals.remaining, months: totals.remainingMonths, color: '#4f8ef7' });
+    }
+    return { months: state.months, totalCents: totals.total, segments: segments };
+  }
+
+  function kpiRow(analysis, materialText) {
+    var grid = el('div', 'kpi-grid');
+    grid.dataset.testid = 'kpi-grid';
+    var totals = analysis.status === 'ready' ? computeTotalCents(analysis, state.months) : null;
+    var unknownRows = buildRelationRows(materialText, analysis).filter(function (row) {
+      return row.kind === 'unknown';
+    });
+    var firstCents = analysis.status === 'ready' || analysis.status === 'insufficient'
+      ? (analysis.firstMonth ? analysis.firstMonth.cents : null)
+      : null;
+    var cards = [
+      {
+        label: '预计总支出',
+        testid: 'kpi-total',
+        value: totals ? formatCents(totals.total) + ' 元' : '暂无法确定',
+        meta: totals ? '按 ' + state.months + ' 个月计 · 整数分相加' : '缺少条件时不按 0 元计',
+        total: true,
+        muted: !totals
+      },
+      {
+        label: '首月费用',
+        testid: 'kpi-first',
+        value: firstCents === null ? '未写明'
+          : analysis.status === 'insufficient' ? '首月标价 ' + formatCents(firstCents) + ' 元'
+          : formatCents(firstCents) + ' 元',
+        meta: '第 1 个月按条款应付',
+        muted: firstCents === null
+      },
+      {
+        label: '后续费用',
+        testid: 'kpi-remaining',
+        value: totals ? formatCents(totals.remaining) + ' 元'
+          : analysis.status === 'insufficient' ? '续费价未知' : '暂不估算',
+        meta: analysis.status === 'ready' ? '次月起每月 ' + formatCents(analysis.monthly.cents) + ' 元' : '未写明的续费价不进入合计',
+        muted: !totals
+      },
+      {
+        label: '待核实项目',
+        testid: 'kpi-pending',
+        value: (analysis.status === 'ready'
+          ? unknownRows.length + (analysis.monthly.source === 'assumption' ? 1 : 0)
+          : analysis.reasons.length + unknownRows.length) + ' 项',
+        meta: analysis.status === 'ready' ? '未知关系与假设价' : '缺少的条件与未知关系',
+        muted: false
+      }
+    ];
+    cards.forEach(function (item) {
+      var card = el('article', 'kpi-card' + (item.total ? ' kpi-card--total' : ''));
+      card.append(el('span', 'kpi-card__label', item.label));
+      var value = el('strong', 'kpi-card__value' + (item.muted ? ' kpi-card__value--muted' : ''), item.value);
+      value.dataset.testid = item.testid;
+      card.append(value);
+      card.append(el('span', 'kpi-card__meta', item.meta));
+      grid.append(card);
+    });
+    return grid;
+  }
+
+  function donutChart(analysis) {
+    var breakdown = buildBreakdown(analysis);
+    if (!breakdown) return null;
+    var card = el('section', 'chart-card donut');
+    card.dataset.testid = 'donut-chart';
+    card.append(el('h3', 'chart-card__title', '消费构成'));
+
+    var figure = el('div', 'donut__figure');
+    var radius = 88;
+    var circumference = 2 * Math.PI * radius;
+    var gap = breakdown.segments.length > 1 ? circumference * 0.02 : 0;
+    var cursor = 0;
+    var arcs = '';
+    breakdown.segments.forEach(function (segment) {
+      var fraction = breakdown.totalCents > 0 ? segment.cents / breakdown.totalCents : 0;
+      var length = Math.max(0, fraction * circumference - gap);
+      arcs += '<circle cx="120" cy="120" r="' + radius + '" fill="none" stroke="' + segment.color
+        + '" stroke-width="26" stroke-linecap="round" stroke-dasharray="0 ' + circumference
+        + '" stroke-dashoffset="' + (-cursor) + '" class="donut__segment" data-length="' + length + '"></circle>';
+      cursor += fraction * circumference;
+    });
+    figure.innerHTML =
+      '<svg viewBox="0 0 240 240" class="donut__svg" role="img" aria-label="预计总支出 '
+      + formatCents(breakdown.totalCents) + ' 元，按 ' + breakdown.months + ' 个月计">'
+      + '<circle cx="120" cy="120" r="' + radius + '" class="donut__track" stroke-width="26" fill="none"></circle>'
+      + '<g transform="rotate(-90 120 120)">' + arcs + '</g></svg>'
+      + '<div class="donut__center"><span class="donut__center-label">预计总支出</span>'
+      + '<strong class="donut__center-value" data-testid="donut-total">' + formatCents(breakdown.totalCents) + ' 元</strong>'
+      + '<span class="donut__center-meta">按 ' + breakdown.months + ' 个月计</span></div>';
+    card.append(figure);
+
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        Array.prototype.forEach.call(figure.querySelectorAll('.donut__segment'), function (segment) {
+          var length = segment.getAttribute('data-length');
+          segment.setAttribute('stroke-dasharray', length + ' ' + circumference);
+        });
+      });
+    });
+
+    var legend = el('ul', 'donut__legend');
+    breakdown.segments.forEach(function (segment) {
+      var item = el('li');
+      var swatch = el('span', 'donut__swatch');
+      swatch.style.background = segment.color;
+      item.append(swatch);
+      item.append(el('span', null, segment.label));
+      item.append(el('strong', 'donut__legend-value', formatCents(segment.cents) + ' 元'));
+      item.append(el('span', 'donut__legend-percent', chartPercentText(chartPercent(segment.cents, breakdown.totalCents))));
+      legend.append(item);
+    });
+    card.append(legend);
+
+    var table = el('details', 'chart-table');
+    table.append(el('summary', null, '查看环形图数据表'));
+    var rows = '<table><caption>预计支出构成（按 ' + breakdown.months + ' 个月计）</caption>'
+      + '<thead><tr><th>构成</th><th>金额</th><th>占比</th><th>计费月数</th></tr></thead><tbody>';
+    breakdown.segments.forEach(function (segment) {
+      rows += '<tr><th>' + segment.label + '</th><td>' + formatCents(segment.cents) + ' 元</td><td>'
+        + chartPercentText(chartPercent(segment.cents, breakdown.totalCents)) + '</td><td>' + segment.months + '</td></tr>';
+    });
+    rows += '<tr><th>合计</th><td>' + formatCents(breakdown.totalCents) + ' 元</td><td>100.0%</td><td>'
+      + breakdown.months + '</td></tr></tbody></table>';
+    table.innerHTML = table.innerHTML + rows;
+    card.append(table);
+    card.append(el('p', 'chart-note', '只有可确定且不重复的费用才参与比例；金额未知的项目不按 0 元处理，也不虚构占比。'));
+    return card;
+  }
+
+  function trendChart(analysis) {
+    if (analysis.status !== 'ready') return null;
+    var series = buildCostSeries(analysis, 12);
+    var card = el('section', 'chart-card trend');
+    card.dataset.testid = 'trend-chart';
+    card.append(el('h3', 'chart-card__title', '未来支出趋势'));
+
+    var width = 680;
+    var height = 240;
+    var pad = { left: 52, right: 16, top: 18, bottom: 30 };
+    var maxCents = Math.max(series[11].cumulativeCents, 1);
+    function px(month) {
+      return pad.left + ((month - 1) / 11) * (width - pad.left - pad.right);
+    }
+    function py(cents) {
+      return height - pad.bottom - (cents / maxCents) * (height - pad.top - pad.bottom);
+    }
+    var points = series.map(function (point) {
+      return { x: px(point.month), y: py(point.cumulativeCents) };
+    });
+    var line = points.map(function (point, index) {
+      return (index === 0 ? 'M ' : 'L ') + point.x.toFixed(1) + ' ' + point.y.toFixed(1);
+    }).join(' ');
+    var area = line + ' L ' + points[11].x.toFixed(1) + ' ' + (height - pad.bottom)
+      + ' L ' + points[0].x.toFixed(1) + ' ' + (height - pad.bottom) + ' Z';
+    var grid = '';
+    [0, 1, 2, 3].forEach(function (index) {
+      var cents = (maxCents / 3) * index;
+      var y = py(cents);
+      grid += '<line x1="' + pad.left + '" x2="' + (width - pad.right) + '" y1="' + y + '" y2="' + y + '" class="trend__grid"></line>'
+        + '<text x="' + (pad.left - 8) + '" y="' + (y + 4) + '" text-anchor="end" class="trend__axis">'
+        + formatCents(cents).replace(/\.00$/, '') + '</text>';
+    });
+    [1, 3, 6, 9, 12].forEach(function (month) {
+      grid += '<text x="' + px(month) + '" y="' + (height - 10) + '" text-anchor="middle" class="trend__axis">' + month + ' 月</text>';
+    });
+    var selected = series[state.months - 1];
+    var svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="累计预计支出趋势，第 12 个月 '
+      + formatCents(series[11].cumulativeCents) + ' 元">'
+      + grid
+      + '<path d="' + area + '" class="trend__area"></path>'
+      + '<path d="' + line + '" class="trend__line"></path>'
+      + '<line x1="' + px(state.months) + '" x2="' + px(state.months) + '" y1="' + pad.top + '" y2="' + (height - pad.bottom) + '" class="trend__selected"></line>'
+      + '<circle cx="' + px(state.months) + '" cy="' + py(selected.cumulativeCents) + '" r="5" class="trend__dot"></circle>'
+      + '</svg>';
+    var figure = el('div');
+    figure.innerHTML = svg;
+    card.append(figure);
+
+    var controls = el('div', 'trend__slider');
+    var label = el('label', null, '订阅月数');
+    label.setAttribute('for', 'offline-trend-months');
+    controls.append(label);
+    var input = document.createElement('input');
+    input.type = 'range';
+    input.id = 'offline-trend-months';
+    input.min = '1';
+    input.max = '12';
+    input.step = '1';
+    input.value = String(state.months);
+    input.dataset.testid = 'trend-slider';
+    input.addEventListener('change', function () {
+      state.months = Number(input.value);
+      render();
+      var again = document.querySelector('[data-testid="trend-slider"]');
+      if (again) again.focus({ preventScroll: true });
+    });
+    controls.append(input);
+    var output = el('output', 'trend__summary', state.months + ' 个月 · 累计 ' + formatCents(selected.cumulativeCents) + ' 元');
+    output.dataset.testid = 'trend-summary';
+    controls.append(output);
+    card.append(controls);
+    card.append(el('p', 'chart-note', '按确认稿现价逐月相加，只是预计支出，不代表已经扣款；不把月费乘 12 当作商家承诺的年费。'));
+    return card;
+  }
+
+  function trialCard(analysis, confirmed) {
+    var card = el('section', 'panel');
+    card.id = 'estimate-title';
+    card.tabIndex = -1;
+    card.dataset.testid = 'estimate-panel';
+
+    var head = el('div', 'panel__head');
+    var titleWrap = el('div');
+    titleWrap.append(el('p', 'eyebrow', '本地试算'));
+    titleWrap.append(el('h2', 'panel__title', '这笔钱先算清楚'));
+    head.append(titleWrap);
+
+    var badgeText = analysis.status === 'ready' ? '按条款试算'
+      : analysis.status === 'insufficient' ? '本地试算'
+      : analysis.status === 'unsupported' ? '暂不支持' : '不适用';
+    head.append(el('span', 'badge', badgeText));
+    card.append(head);
+    card.append(el('p', 'hint', '只用确认稿里写明的条款做整数运算，不调用模型、不发起请求；没写明的价格会直接说“算不出”，不替你补全。'));
+    card.append(kpiRow(analysis, confirmed.text));
+
+    if (analysis.status === 'ready') {
+      var visuals = el('div', 'cost-visual');
+      var donut = donutChart(analysis);
+      if (donut) visuals.append(donut);
+      var trend = trendChart(analysis);
+      if (trend) visuals.append(trend);
+      card.append(visuals);
+
+      var grid = el('dl', 'price-grid');
+
+      var first = el('div');
+      first.append(el('dt', null, '首月标价'));
+      var firstDd = el('dd', null, formatCents(analysis.firstMonth.cents) + ' 元');
+      firstDd.dataset.testid = 'estimate-first-month';
+      if (analysis.firstMonth.span) firstDd.append(citeButton(analysis.firstMonth.span, 'estimate-title'));
+      first.append(firstDd);
+      grid.append(first);
+
+      var monthly = el('div');
+      monthly.append(el('dt', null, '次月起每月'));
+      var monthlyDd = el('dd', null, formatCents(analysis.monthly.cents) + ' 元');
+      monthlyDd.dataset.testid = 'estimate-monthly';
+      if (analysis.monthly.source === 'assumption') monthlyDd.append(el('span', 'badge badge--soft', '用户假设'));
+      if (analysis.monthly.span) monthlyDd.append(citeButton(analysis.monthly.span, 'estimate-title'));
+      monthly.append(monthlyDd);
+      grid.append(monthly);
+      card.append(grid);
+
+      var group = el('div', 'month-options');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', '选择试算月数');
+      ESTIMATE_MONTHS.forEach(function (option) {
+        var totals = computeTotalCents(analysis, option);
+        var button = el('button', 'month-option');
+        button.type = 'button';
+        button.dataset.months = String(option);
+        button.dataset.testid = 'estimate-option-' + option;
+        button.setAttribute('aria-pressed', String(state.months === option));
+        if (state.months === option) button.classList.add('is-active');
+        button.append(el('span', 'month-option__label', option + ' 个月'));
+        button.append(el('strong', 'month-option__amount', formatCents(totals.total) + ' 元'));
+        button.addEventListener('click', function () {
+          state.months = option;
+          render();
+          var again = document.querySelector('[data-months="' + option + '"]');
+          if (again) again.focus({ preventScroll: true });
+        });
+        group.append(button);
+      });
+      card.append(group);
+
+      var formula = el('p', 'formula', buildFormula(analysis, state.months));
+      formula.dataset.testid = 'estimate-formula';
+      card.append(formula);
+
+      var computed = computeTotalCents(analysis, state.months);
+      if (state.months > 1) {
+        card.append(el('p', 'hint', '后 ' + computed.remainingMonths + ' 个月合计 ' + formatCents(computed.remaining) + ' 元'));
+      }
+      card.append(el('p', 'hint', '按条款试算：只表示按确认稿现价连续订阅所选月数的合计，不代表已经扣款，也不含优惠券、手续费或未写明的调价；不把月费乘 12 当作商家承诺的年费。'));
+
+      if (analysis.monthly.source === 'assumption') {
+        card.append(el('p', 'hint', '试算使用你填写的假设价（用户假设），它不是材料条款。'));
+      } else if (confirmed.assumptionCents !== null) {
+        card.append(el('p', 'hint', '补充条款里已有续费价，假设价未参与本次试算。'));
+      }
+    }
+
+    if (analysis.status === 'insufficient') {
+      var firstLine = el('p', 'estimate-first', analysis.firstMonth
+        ? '首月标价 ' + formatCents(analysis.firstMonth.cents) + ' 元'
+        : '首月价格未写明');
+      if (analysis.firstMonth && analysis.firstMonth.span) {
+        firstLine.append(' ');
+        firstLine.append(citeButton(analysis.firstMonth.span, 'estimate-title'));
+      }
+      card.append(firstLine);
+      var unavailable = el('p', 'estimate-unavailable', '连续订阅一年的费用暂时算不出');
+      unavailable.dataset.testid = 'estimate-unavailable';
+      card.append(unavailable);
+      var missing = el('ul', 'estimate-missing');
+      missing.dataset.testid = 'estimate-missing';
+      analysis.reasons.forEach(function (reason) { missing.append(el('li', null, reason)); });
+      card.append(missing);
+      card.append(el('p', 'hint', '缺少的价格不会被猜成 0 元，也不会按首月价顶替续费价。'));
+    }
+
+    if (analysis.status === 'unsupported') {
+      var box = el('div');
+      box.dataset.testid = 'estimate-unsupported';
+      box.append(el('p', 'estimate-unavailable', '这部分暂不做本地试算'));
+      var list = el('ul', 'estimate-missing');
+      analysis.reasons.forEach(function (reason) { list.append(el('li', null, reason)); });
+      box.append(list);
+      box.append(el('p', 'hint', '本地规则只处理单一按月订阅；遇到多套餐、价格冲突或非自然月周期时只说明原因，不会硬拼全年。'));
+      card.append(box);
+    }
+
+    if (analysis.status === 'not-applicable') {
+      card.append(el('p', 'estimate-unavailable', '没有找到首月或续费条款，本地试算不适用'));
+      card.append(el('p', 'hint', '这段材料可能是一次性收费，或没有按月订阅；仅凭这些文字不做全年推算。下面的关系与未知项仍然可以看。'));
+    }
+
+    return card;
+  }
+
+  function relationsCard(text, analysis) {
+    var rows = buildRelationRows(text, analysis);
+    var card = el('section', 'panel');
+    card.append(el('h3', 'relation-block__title', '关系与未知项'));
+    var list = el('ul', 'relation-list');
+    rows.forEach(function (row) {
+      var item = el('li', 'relation relation--' + row.kind);
+      item.dataset.testid = 'relation-row';
+      item.append(el('span', 'badge relation__badge', RELATION_LABEL[row.kind]));
+      var body = el('div', 'relation__body');
+      body.append(el('p', 'relation__label', row.label));
+      body.append(el('p', 'relation__value', row.value));
+      body.append(el('p', 'relation__note', row.note));
+      if (row.span) body.append(citeButton(row.span, 'estimate-title'));
+      item.append(body);
+      list.append(item);
+    });
+    card.append(list);
+    return card;
+  }
+
+  function questionsCard(questions) {
+    var card = el('section', 'panel');
+    card.append(el('h3', 'relation-block__title', '还需要问清'));
+    var list = el('ol', 'question-list');
+    questions.forEach(function (question) {
+      var item = el('li', 'question');
+      var textNode = el('span', 'question__text', question);
+      item.append(textNode);
+      var copy = el('button', 'btn btn--small btn--ghost', '复制问题');
+      copy.type = 'button';
+      copy.addEventListener('click', function () { copyQuestion(question, textNode); });
+      item.append(copy);
+      list.append(item);
+    });
+    card.append(list);
+    card.append(el('p', 'hint', '问题只根据确认稿中明确缺失或未写明的信息生成，最多两条。'));
+    return card;
+  }
+
+  function copyQuestion(text, node) {
+    function fallback() {
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(node);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        setStatus('浏览器未允许剪贴板，问题文字已选中，请按 Ctrl+C 复制。', null);
+      } catch (error) {
+        setStatus('复制失败，请手动选择上面的问题文字。', 'error');
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(function () {
+        setStatus('已复制。', 'ok');
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  /* ---------- 人工示例渲染与回查 ---------- */
+
+  function renderExampleSource() {
+    var source = document.getElementById('example-source');
+    var status = document.getElementById('example-evidence');
+    var back = document.getElementById('example-back');
+    source.textContent = '';
+    source.dataset.testid = 'example-source';
+
+    if (!exampleEvidence) {
+      source.textContent = EXAMPLE_MATERIAL;
+      status.textContent = '四类卡片里的“原文”都来自这段材料，未做改写。点“在示例原文中回查”可以定位。';
+      back.hidden = true;
+      return;
+    }
+
+    var start = exampleEvidence.start;
+    var end = exampleEvidence.end;
+    source.append(document.createTextNode(EXAMPLE_MATERIAL.slice(0, start)));
+    source.append(el('mark', 'evidence-mark', EXAMPLE_MATERIAL.slice(start, end)));
+    source.append(document.createTextNode(EXAMPLE_MATERIAL.slice(end)));
+    status.textContent = '第 ' + start + '–' + end + ' 字 · 原文：“' + EXAMPLE_MATERIAL.slice(start, end) + '”';
+    back.hidden = false;
+  }
+
+  function locateExample(statement, card) {
+    var start = EXAMPLE_MATERIAL.indexOf(statement.quote);
+    if (start < 0) return;
+    exampleEvidence = { start: start, end: start + statement.quote.length };
+    exampleReturnCard = card.id;
+    renderExampleSource();
+    var heading = document.getElementById('example-source-title');
+    if (heading) {
+      heading.scrollIntoView({ block: 'start' });
+      heading.focus({ preventScroll: true });
+    }
+  }
+
+  function statementItem(statement, card) {
+    var item = el('li', 'statement');
+    var head = el('p', 'statement__head');
+    head.append(el('span', 'badge badge--' + statement.level, LEVEL_LABEL[statement.level]));
+    head.append(el('strong', 'statement__claim', statement.claim));
+    item.append(head);
+    item.append(el('p', 'statement__basis', '判断依据：' + statement.basis));
+
+    if (statement.quote) {
+      var quoteRow = el('p', 'statement__quote');
+      quoteRow.append(document.createTextNode('原文：“' + statement.quote + '”'));
+      quoteRow.append(document.createElement('br'));
+      var locate = el('button', 'cite', '在示例原文中回查');
+      locate.type = 'button';
+      locate.addEventListener('click', function () { locateExample(statement, card); });
+      quoteRow.append(locate);
+      item.append(quoteRow);
+    }
+
+    if (statement.gap) item.append(el('p', 'statement__gap', '信息缺口：' + statement.gap));
+    return item;
+  }
+
+  function renderExample() {
+    var host = document.getElementById('example-cards');
+    host.textContent = '';
+    EXAMPLE_CARDS.forEach(function (cardData) {
+      var card = el('article', 'card');
+      card.id = 'example-card-' + cardData.id;
+      card.tabIndex = -1;
+      card.append(el('h3', 'card__title', cardData.category));
+      card.append(el('p', 'card__summary', cardData.summary));
+      var list = el('ul', 'statement-list');
+      cardData.statements.forEach(function (statement) {
+        list.append(statementItem(statement, card));
+      });
+      card.append(list);
+      host.append(card);
+    });
+    renderExampleSource();
+  }
+
+  /* ---------- 事件 ---------- */
+
+  function confirmMaterial() {
+    var value = state.base.trim();
+    if (value.length < TEXT_MIN) {
+      setStatus('请先粘贴或输入材料文字，去除首尾空白后不能为空。', 'error');
+      return;
+    }
+    if (value.length > TEXT_MAX) {
+      setStatus('当前 ' + value.length + ' 字符，超出上限 4,000 字符，请删减后再核对。', 'error');
+      return;
+    }
+    state.confirmed = {
+      baseText: value,
+      supplementText: null,
+      text: value,
+      assumptionCents: null
+    };
+    state.evidence = null;
+    state.materialExpanded = false;
+    state.months = 12;
+    setStatus('已核对 ' + value.length + ' 字符。下面的试算只使用这段文字，不会发送到任何地方。', 'ok');
+    render();
+    var title = document.getElementById('material-title');
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  function applySupplement() {
+    if (!state.confirmed) {
+      setStatus('请先核对材料，再应用补充条款。', 'error');
+      return;
+    }
+    var supplement = state.supplement.trim();
+    if (supplement.length < TEXT_MIN) {
+      setStatus('请填写补充条款（1–4,000 字符）后再应用。', 'error');
+      return;
+    }
+    if (supplement.length > TEXT_MAX) {
+      setStatus('补充条款当前 ' + supplement.length + ' 字符，超出上限 4,000 字符，请删减。', 'error');
+      return;
+    }
+    var rawAssumption = state.assumption.trim();
+    if (rawAssumption.length > 0 && !/^\d{1,7}(?:\.\d{1,2})?$/.test(rawAssumption)) {
+      setStatus('试算假设价需为数字（最多两位小数），或留空。', 'error');
+      return;
+    }
+    var combined = state.confirmed.baseText + '\n' + supplement;
+    if (combined.length > TEXT_MAX) {
+      setStatus('补充后确认稿共 ' + combined.length + ' 字符，超出 4,000 字符上限，请精简补充内容。', 'error');
+      return;
+    }
+    state.confirmed = {
+      baseText: state.confirmed.baseText,
+      supplementText: supplement,
+      text: combined,
+      assumptionCents: rawAssumption.length > 0 ? toCents(rawAssumption) : null
+    };
+    state.evidence = null;
+    state.materialExpanded = false;
+    state.months = 12;
+    setStatus('已把补充条款并入确认稿（共 ' + combined.length + ' 字符），补充内容单独标注来源。', 'ok');
+    render();
+    var remove = document.getElementById('remove-supplement');
+    if (remove) remove.hidden = false;
+
+    // 补充后立即给出反馈：若仍缺价，直接说明缺什么
+    var analysis = analyzeSubscription(state.confirmed.text, state.confirmed.assumptionCents);
+    if (analysis.status === 'insufficient') {
+      setStatus('补充后仍算不出：' + analysis.reasons.join(' '), 'error');
+    }
+  }
+
+  function removeSupplement() {
+    if (!state.confirmed || !state.confirmed.supplementText) {
+      setStatus('当前确认稿没有补充条款。', 'error');
+      return;
+    }
+    state.confirmed = {
+      baseText: state.confirmed.baseText,
+      supplementText: null,
+      text: state.confirmed.baseText,
+      assumptionCents: null
+    };
+    state.evidence = null;
+    document.getElementById('supplement').value = '';
+    document.getElementById('assumption').value = '';
+    state.supplement = '';
+    state.assumption = '';
+    document.getElementById('remove-supplement').hidden = true;
+    setStatus('已移除补充条款，确认稿恢复为原始材料。', 'ok');
+    render();
+  }
+
+  function init() {
+    var material = document.getElementById('material');
+    var supplement = document.getElementById('supplement');
+    var assumption = document.getElementById('assumption');
+
+    material.addEventListener('input', function () {
+      state.base = material.value;
+      updateCounter();
+      invalidateConfirmed();
+    });
+
+    supplement.addEventListener('input', function () {
+      state.supplement = supplement.value;
+      if (state.confirmed && state.confirmed.supplementText !== null) {
+        state.confirmed = null;
+        state.evidence = null;
+        render();
+        setStatus('补充条款已修改，请重新应用。', null);
+      }
+    });
+
+    assumption.addEventListener('input', function () {
+      state.assumption = assumption.value;
+      if (state.confirmed && state.confirmed.assumptionCents !== null) {
+        state.confirmed.assumptionCents = null;
+        render();
+        setStatus('假设价已修改，请重新应用补充条款。', null);
+      }
+    });
+
+    document.getElementById('confirm').addEventListener('click', confirmMaterial);
+    document.getElementById('apply-supplement').addEventListener('click', applySupplement);
+    document.getElementById('remove-supplement').addEventListener('click', removeSupplement);
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sample]'), function (button) {
+      button.addEventListener('click', function () {
+        var key = button.getAttribute('data-sample');
+        document.getElementById('supplement').value = '';
+        document.getElementById('assumption').value = '';
+        document.getElementById('remove-supplement').hidden = true;
+        state.supplement = '';
+        state.assumption = '';
+        if (key === 'clear') {
+          applyBase('');
+          setStatus('已清空。所有内容只存在于本页内存。', null);
+          return;
+        }
+        applyBase(SAMPLES[key] || '');
+        setStatus('已填入虚构示例，点“核对材料”查看试算。', null);
+      });
+    });
+
+    document.getElementById('example-back').addEventListener('click', function () {
+      exampleEvidence = null;
+      renderExampleSource();
+      var card = exampleReturnCard ? document.getElementById(exampleReturnCard) : null;
+      if (card) {
+        card.scrollIntoView({ block: 'start' });
+        card.focus({ preventScroll: true });
+      }
+    });
+
+    updateCounter();
+    render();
+    renderExample();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

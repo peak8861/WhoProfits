@@ -1,0 +1,41 @@
+{
+  "name": "whoprofits",
+  "private": true,
+  "version": "0.1.0",
+  "description": "钱路透镜 WhoProfits —— 材料整理、本地中文 OCR 与利益链分析",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "server": "node server/index.mjs",
+    "start": "node server/index.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "node scripts/verify.mjs",
+    "verify:network": "node scripts/network-check.mjs",
+    "verify:ocr": "node scripts/ocr-check.mjs",
+    "verify:analysis": "node scripts/analysis-check.mjs",
+    "verify:analysis:live": "node scripts/analysis-live-check.mjs",
+    "verify:offline": "node scripts/offline-check.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
